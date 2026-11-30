@@ -68,6 +68,10 @@ last_fake_when() { adb logcat -d -s FakeEversense:I | grep FAKE_POSTED | tail -1
 # ------------------------------------------------------------------ setup
 wait_boot
 adb install -r -g "$APP_APK" >/dev/null
+# the standing routines (Sunday highs off, 9 pm alarm volume) would change the alert
+# settings this test checks if it ran at those hours: an adb-only file pauses them
+adb shell mkdir -p "/sdcard/Android/data/$APP/files" && adb shell touch "/sdcard/Android/data/$APP/files/routines-off" \
+  || echo "could not pause the routines"
 adb install -r -g "$FAKE_APK" >/dev/null
 adb shell cmd notification allow_listener "$APP/$APP.EversenseListenerService"
 adb shell dumpsys deviceidle whitelist +$APP >/dev/null
@@ -362,14 +366,16 @@ STOPS=$(alert_log | grep -c "STOP (no alert applies)" || true)
 cleared() { [ "$(alert_log | grep -c "STOP (no alert applies)" || true)" -gt "$STOPS" ]; }
 wait_until 80 cleared || fail "the stopped alert was never cleared: $(alert_log)"
 
-# low again: the alarm covers the screen, and a volume button snoozes (90 minutes, the big choice)
+# low again: the alarm covers the screen, and a volume button snoozes (30 minutes, the big choice for a
+# low), once the alarm's first 2 seconds (nothing can be pressed) are over
 sleep 11
 post --es value 68 --el when_offset_ms 1000
 wait_until 20 count_is 10 || fail "reading 68 not captured"
 wait_until 20 has_log "reading 68: PLAY low" || fail "68 did not start the alert again: $(alert_log)"
 wait_until 15 alarm_on_top || fail "the alarm didn't cover the screen for 68"
+sleep 3
 adb shell input keyevent KEYCODE_VOLUME_DOWN
-wait_until 20 has_log "snoozed for 90 min (alarm volume key)" || fail "the volume button did not snooze: $(alert_log)"
+wait_until 20 has_log "snoozed for 30 min (alarm volume key)" || fail "the volume button did not snooze: $(alert_log)"
 wait_until 10 alert_gone || fail "alert notification still shown after snooze"
 wait_until 10 alarm_gone || fail "the alarm stayed on the screen after snooze"
 BEFORE=$(plays)
@@ -379,7 +385,7 @@ wait_until 20 count_is 11 || fail "reading 71 not captured"
 sleep 8
 [ "$(plays)" = "$BEFORE" ] || fail "the alert sounded while snoozed: $(alert_log)"
 alert_gone || fail "alert notification came back while snoozed"
-ok "alarm over the screen: a volume button snoozes for 90 min, it goes, and a further low (71) stays quiet"
+ok "alarm over the screen: a volume button snoozes for 30 min, it goes, and a further low (71) stays quiet"
 
 echo "all $PASSED end-to-end checks passed"
 get "/sgv.json?count=7"

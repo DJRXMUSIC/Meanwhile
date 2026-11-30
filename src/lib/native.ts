@@ -29,6 +29,8 @@ export interface EverBridgeNative {
   setApiBase?(url: string): string | null;
   /** Recent doses + insulin curve, so the phone keeps IOB for the watch face. null = stored. */
   setInsulin?(json: string): string | null;
+  /** What the app did by itself (the standing routines): [{t: ms, text}], oldest first. */
+  history?(): string;
 }
 
 export function everBridge(): EverBridgeNative | null {

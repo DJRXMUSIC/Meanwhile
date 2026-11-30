@@ -79,7 +79,7 @@ public class AlertScreenActivity extends Activity {
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
-            snooze(AlarmPanel.MEDIUM, "alarm volume key");
+            if (panel.ready()) snooze(panel.bigSnooze(), "alarm volume key");
             return true;
         }
         return super.onKeyDown(keyCode, event);

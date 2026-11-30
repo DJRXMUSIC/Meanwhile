@@ -85,6 +85,11 @@
             android:name=".AlertReceiver"
             android:exported="false" />
 
+        <!-- The standing routines' exact alarm (Sunday highs off, 9 pm alarm volume). -->
+        <receiver
+            android:name=".RoutineReceiver"
+            android:exported="false" />
+
         <!-- Same mechanism as xDrip+ "Companion App" mode (services/UiBasedCollector) -->
         <service
             android:name=".EversenseListenerService"

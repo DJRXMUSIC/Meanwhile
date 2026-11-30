@@ -34,6 +34,13 @@ final class AlertSound implements Alerts.Noise {
 
     /** xDrip+ {@code Notifications.vibratePattern}. */
     static final long[] VIBRATE_PATTERN = {0, 1000, 300, 1000, 300, 1000};
+    /**
+     * An alert that makes a sound vibrates for this long first and only then plays, so the
+     * phone in hand buzzes before it rings.
+     */
+    static final long VIBRATE_FIRST_MS = 5_000L;
+    /** The vibration for those first 5 seconds: four pulses. */
+    static final long[] VIBRATE_FIRST_PATTERN = {0, 1000, 300, 1000, 300, 1000, 300, 1100};
 
     private final Handler handler;
     private MediaPlayer player;
@@ -43,6 +50,8 @@ final class AlertSound implements Alerts.Noise {
     private int stream = AudioManager.STREAM_ALARM;
     private int volumeBefore = -1;
     private int volumeForAlert = -1;
+    /** The sound waiting for the first 5 seconds of vibration to end. */
+    private Runnable pendingPlay;
 
     AlertSound(Handler handler) {
         this.handler = handler;
@@ -54,6 +63,8 @@ final class AlertSound implements Alerts.Noise {
         final boolean inCall = settings.noAlarmsDuringCalls && am != null && am.getMode() == AudioManager.MODE_IN_CALL;
         final int ringer = am != null ? am.getRingerMode() : AudioManager.RINGER_MODE_NORMAL;
         if (rule.overrideSilent && !inCall && (sound.volume > 0 || sound.vibrate)) throughDoNotDisturb(c);
+        final boolean mayVibrate = !inCall && (rule.overrideSilent || ringer != AudioManager.RINGER_MODE_SILENT);
+        boolean willPlay = false;
         if (sound.volume <= 0) {
             EventLog.log(c, "SOUND", "no sound: " + (sound.quietBecause != null ? sound.quietBecause : "volume 0")
                     + " (change it on the Alerts tab under Alarm volume)");
@@ -61,13 +72,31 @@ final class AlertSound implements Alerts.Noise {
             if (inCall) {
                 EventLog.log(c, "SOUND", "no sound: on a call");
             } else if (rule.overrideSilent || ringer == AudioManager.RINGER_MODE_NORMAL) {
-                play(c, rule.soundUri, sound.volume, rule.forceSpeaker, rule.overrideSilent);
+                willPlay = true;
             } else {
                 EventLog.log(c, "SOUND", "no sound: the phone is on silent or vibrate and the alert doesn't override that");
             }
         }
-        if (sound.vibrate && !inCall && (rule.overrideSilent || ringer != AudioManager.RINGER_MODE_SILENT)) {
-            vibrate(c);
+        if (willPlay) {
+            // vibrate only for the first 5 seconds, then the sound
+            cancelPending();
+            if (mayVibrate) vibrate(c, VIBRATE_FIRST_PATTERN);
+            final float volume = sound.volume;
+            pendingPlay = () -> {
+                pendingPlay = null;
+                play(c, rule.soundUri, volume, rule.forceSpeaker, rule.overrideSilent);
+            };
+            handler.postDelayed(pendingPlay, VIBRATE_FIRST_MS);
+            EventLog.log(c, "SOUND", "vibrating " + VIBRATE_FIRST_MS / 1000 + " s, then the sound");
+        } else if (sound.vibrate && mayVibrate) {
+            vibrate(c, VIBRATE_PATTERN);
+        }
+    }
+
+    private void cancelPending() {
+        if (pendingPlay != null) {
+            handler.removeCallbacks(pendingPlay);
+            pendingPlay = null;
         }
     }
 
@@ -100,6 +129,7 @@ final class AlertSound implements Alerts.Noise {
 
     @Override
     public void stop(Context c) {
+        cancelPending();
         release(c);
         final Vibrator v = vibrator(c);
         if (v != null) v.cancel();
@@ -334,10 +364,10 @@ final class AlertSound implements Alerts.Noise {
 
     // ------------------------------------------------------------------ vibration
 
-    private static void vibrate(Context c) {
+    private static void vibrate(Context c, long[] pattern) {
         final Vibrator v = vibrator(c);
         if (v == null || !v.hasVibrator()) return;
-        final VibrationEffect effect = VibrationEffect.createWaveform(VIBRATE_PATTERN, -1);
+        final VibrationEffect effect = VibrationEffect.createWaveform(pattern, -1);
         if (Build.VERSION.SDK_INT >= 33) {
             v.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM));
         } else {

@@ -132,6 +132,7 @@ export function TopBar() {
       <nav className="flex items-center gap-0.5 shrink-0">
         {tab("/", "Now")}
         {IN_APP_BUILD && tab("/alerts", "Alerts")}
+        {IN_APP_BUILD && tab("/history", "History")}
         {tab("/profile", "Profile")}
         {tab("/settings", "Settings")}
       </nav>

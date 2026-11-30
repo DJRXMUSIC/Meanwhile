@@ -98,6 +98,19 @@ Low and high glucose alerts, working as xDrip+'s do (the logic is ported from xD
 * Each alert's volume is the level its sound reaches: High plays at it, Medium at 70% of it, Ascending climbs to it. The stream goes to the step at or above it and the sound itself is turned down the rest of the way, so every percent counts.
 * Turn the alerts off in xDrip+, or both apps will alarm.
 
+
+## Standing routines and the History tab
+
+* **Sundays, 8:30–9:40 am Eastern:** high alerts are turned off until 9:40 (as if "turn off high alerts until 9:40" had been pressed), so they come back by themselves. If they were already off for longer, that is left alone.
+* **Every night at 9 pm Eastern:** the alarm volume goes back to the High profile with every low and high alert at 80%, if it isn't already (up to an hour late if the phone missed 9 pm).
+* Each run is one line on the **History** tab (never a notification). An exact alarm wakes the phone for each, and the once-a-minute keep-alive check runs them too.
+
+## Alarm screen
+
+* An alarm that makes a sound vibrates for 5 seconds first, then plays.
+* Nothing on the alarm can be pressed, nor a volume key used, for its first 2 seconds, so a tap meant for the app underneath doesn't snooze it.
+* The big middle snooze is 30 minutes for a low (choices 15, 20, 30, 45, 60, 90 min) and 90 minutes for a high (30 min to 3 h); a volume key gives the big one.
+* The keep-alive notification Android requires is minimal ("Meanwhile v6 is running", no glucose or server details, no status-bar icon); its channel "Running in the background" can be turned off in the app's notification settings.
 ## The screen
 
 * **Last reading:** big value and trend arrow. Green means the reading is under 6 minutes old, amber under 15, red older. It also shows how long ago the reading was, its exact time to the millisecond, the rate per 5 minutes, and where the time came from.

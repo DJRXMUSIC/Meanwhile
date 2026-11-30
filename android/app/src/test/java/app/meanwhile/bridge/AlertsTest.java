@@ -103,6 +103,11 @@ public class AlertsTest {
         shadowOf(Alerts.handler().getLooper()).idle();
     }
 
+    /** Past the alarm's first 2 seconds, when nothing on it can be pressed. */
+    private void pastTheLock() {
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(AlarmPanel.LOCK_MS + 100));
+    }
+
     @Test
     public void builtInAlertsWorkWithoutAnyImport() {
         storeReading(System.currentTimeMillis(), 85);
@@ -366,10 +371,11 @@ public class AlertsTest {
         assertTrue(AlarmOverlay.isShowing());
         final String all = texts(AlarmOverlay.panelForTests());
         assertTrue(all, all.contains("LOW WARNING"));
-        assertTrue(all, all.contains("90 min"));
+        assertTrue(all, all.contains("30 min"));
 
         // its big button snoozes, and it goes
-        findButton(AlarmOverlay.panelForTests(), "90 min").performClick();
+        pastTheLock();
+        findButton(AlarmOverlay.panelForTests(), "30 min").performClick();
         shadowOf(android.os.Looper.getMainLooper()).idle();
         assertFalse(AlarmOverlay.isShowing());
         idleAlertThread();
@@ -386,6 +392,7 @@ public class AlertsTest {
         Alerts.checkNow(app, "test");
         shadowOf(android.os.Looper.getMainLooper()).idle();
         assertTrue(AlarmOverlay.isShowing());
+        pastTheLock();
         AlarmOverlay.panelForTests().dispatchKeyEvent(
                 new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_VOLUME_UP));
         shadowOf(android.os.Looper.getMainLooper()).idle();
@@ -414,13 +421,14 @@ public class AlertsTest {
         final String all = texts(c.get().getWindow().getDecorView());
         assertTrue(all, all.contains("LOW WARNING"));
         assertTrue(all, all.contains("80"));
-        assertTrue(all, all.contains("90 min"));
-        final android.widget.Button big = findButton(c.get().getWindow().getDecorView(), "90 min");
+        assertTrue(all, all.contains("30 min"));
+        pastTheLock();
+        final android.widget.Button big = findButton(c.get().getWindow().getDecorView(), "30 min");
         big.performClick();
         assertTrue(c.get().isFinishing());
         idleAlertThread();
         assertTrue(Alerts.active(app).snoozed);
-        assertTrue(Alerts.active(app).nextAlertAt > System.currentTimeMillis() + 89 * 60_000L);
+        assertTrue(Alerts.active(app).nextAlertAt > System.currentTimeMillis() + 29 * 60_000L);
         assertNull(nm.getNotification(Alerts.NOTIFICATION_ID));
     }
 
@@ -430,6 +438,7 @@ public class AlertsTest {
         storeReading(System.currentTimeMillis(), 80);
         Alerts.checkNow(app, "test");
         ActivityController<AlertScreenActivity> c = Robolectric.buildActivity(AlertScreenActivity.class).setup();
+        pastTheLock();
         assertTrue(c.get().onKeyDown(android.view.KeyEvent.KEYCODE_VOLUME_DOWN,
                 new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_VOLUME_DOWN)));
         assertTrue(c.get().isFinishing());
@@ -439,19 +448,73 @@ public class AlertsTest {
         makeRepeatDue();
         Alerts.checkNow(app, "test");
         c = Robolectric.buildActivity(AlertScreenActivity.class).setup();
-        findButton(c.get().getWindow().getDecorView(), "30 min").performClick();
+        pastTheLock();
+        findButton(c.get().getWindow().getDecorView(), "15 min").performClick();
         idleAlertThread();
         final long left = Alerts.active(app).nextAlertAt - System.currentTimeMillis();
-        assertTrue(left > 29 * 60_000L && left <= 30 * 60_000L);
+        assertTrue(left > 14 * 60_000L && left <= 15 * 60_000L);
     }
 
     @Test
-    public void alarmSnoozeChoicesTopToBottomWithNinetyAsTheBigOne() {
+    public void nothingOnTheAlarmCanBePressedForItsFirstTwoSeconds() {
+        importExport();
+        storeReading(System.currentTimeMillis(), 80);
+        Alerts.checkNow(app, "test");
+        final ActivityController<AlertScreenActivity> c = Robolectric.buildActivity(AlertScreenActivity.class).setup();
+        android.widget.Button big = findButton(c.get().getWindow().getDecorView(), "30 min");
+        assertFalse(big.isEnabled());
+        big.performClick();
+        assertFalse(c.get().onKeyDown(android.view.KeyEvent.KEYCODE_VOLUME_DOWN,
+                new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_VOLUME_DOWN))
+                && c.get().isFinishing());
+        idleAlertThread();
+        assertFalse(c.get().isFinishing());
+        assertFalse(Alerts.active(app).snoozed);
+
+        // after 2 seconds it works
+        pastTheLock();
+        big = findButton(c.get().getWindow().getDecorView(), "30 min");
+        assertTrue(big.isEnabled());
+        big.performClick();
+        assertTrue(c.get().isFinishing());
+        idleAlertThread();
+        assertTrue(Alerts.active(app).snoozed);
+    }
+
+    @Test
+    public void aLowAlarmsChoicesTopToBottomWithThirtyAsTheBigOne() {
         importExport();
         storeReading(System.currentTimeMillis(), 80);
         Alerts.checkNow(app, "test");
         final ActivityController<AlertScreenActivity> c = Robolectric.buildActivity(AlertScreenActivity.class).setup();
         final String all = texts(c.get().getWindow().getDecorView());
+        int at = -1;
+        for (String l : new String[]{"15 min", "20 min", "30 min", "45 min", "60 min", "90 min"}) {
+            final int i = all.indexOf(l, at + 1);
+            assertTrue(l + " in order: " + all, i > at);
+            at = i;
+        }
+        final android.widget.Button big = findButton(c.get().getWindow().getDecorView(), "30 min");
+        final android.widget.Button small = findButton(c.get().getWindow().getDecorView(), "20 min");
+        assertTrue(big.getTextSize() > small.getTextSize());
+
+        // a volume key gives the big one too
+        pastTheLock();
+        assertTrue(c.get().onKeyDown(android.view.KeyEvent.KEYCODE_VOLUME_UP,
+                new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_VOLUME_UP)));
+        idleAlertThread();
+        final long left = Alerts.active(app).nextAlertAt - System.currentTimeMillis();
+        assertTrue(String.valueOf(left), left > 29 * 60_000L && left <= 30 * 60_000L);
+    }
+
+    @Test
+    public void aHighAlarmsChoicesTopToBottomWithNinetyAsTheBigOne() {
+        importExport();
+        storeReading(System.currentTimeMillis(), 200);
+        Alerts.checkNow(app, "test");
+        final ActivityController<AlertScreenActivity> c = Robolectric.buildActivity(AlertScreenActivity.class).setup();
+        final String all = texts(c.get().getWindow().getDecorView());
+        assertTrue(all, all.contains("Elevated"));
         int at = -1;
         for (String l : new String[]{"30 min", "60 min", "90 min", "2 h", "2.5 h", "3 h"}) {
             final int i = all.indexOf(l, at + 1);
@@ -463,6 +526,7 @@ public class AlertsTest {
         assertTrue(big.getTextSize() > small.getTextSize());
 
         // a volume key gives the big one too
+        pastTheLock();
         assertTrue(c.get().onKeyDown(android.view.KeyEvent.KEYCODE_VOLUME_UP,
                 new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_VOLUME_UP)));
         idleAlertThread();

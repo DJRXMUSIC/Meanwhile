@@ -546,6 +546,12 @@ public class MainActivity extends Activity {
             return trusted ? bridge.setInsulin(json) : "not allowed";
         }
 
+        /** The History tab: [{"t": ms, "text": "..."}, ...], oldest first. */
+        @JavascriptInterface
+        public String history() {
+            return trusted ? History.entries(MainActivity.this).toString() : "[]";
+        }
+
         @JavascriptInterface
         public String alertsState() {
             return trusted ? AlertsBridge.state(MainActivity.this) : null;

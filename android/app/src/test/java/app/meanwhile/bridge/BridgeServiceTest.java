@@ -52,24 +52,32 @@ public class BridgeServiceTest {
     }
 
     @Test
-    public void runsInForegroundWithStatusNotification() {
+    public void runsInForegroundWithAMinimalNotification() {
         assertTrue(BridgeService.isRunning());
         final Notification fg = shadowOf(controller.get()).getLastForegroundNotification();
         assertNotNull(fg);
-        assertEquals("Waiting for first Eversense reading",
-                fg.extras.getCharSequence(Notification.EXTRA_TITLE).toString());
+        assertEquals("Meanwhile v6 is running", fg.extras.getCharSequence(Notification.EXTRA_TITLE).toString());
+        assertNull(fg.extras.getCharSequence(Notification.EXTRA_TEXT));
         assertTrue((fg.flags & Notification.FLAG_ONGOING_EVENT) != 0);
-        assertNotNull(app.getSystemService(NotificationManager.class).getNotificationChannel(BridgeService.CHANNEL_STATUS));
+        final android.app.NotificationChannel ch = app.getSystemService(NotificationManager.class)
+                .getNotificationChannel(BridgeService.CHANNEL_KEEPALIVE);
+        assertNotNull(ch);
+        assertEquals(NotificationManager.IMPORTANCE_MIN, ch.getImportance());
+        // the old channel, which showed the glucose and "Serving 127.0.0.1", is gone
+        assertNull(app.getSystemService(NotificationManager.class).getNotificationChannel(BridgeService.OLD_CHANNEL_STATUS));
         assertNotNull(app.getSystemService(NotificationManager.class).getNotificationChannel(BridgeService.CHANNEL_STALE));
         assertTrue(Bridge.get(app).server.isRunning());
     }
 
     @Test
-    public void newReadingUpdatesStatusNotification() {
+    public void aNewReadingLeavesTheNotificationAlone() {
         storeReading(System.currentTimeMillis(), 142);
         BridgeService.refresh(app);
+        controller.get().tick();
         final Notification n = nm.getNotification(BridgeService.STATUS_ID);
-        assertTrue(n.extras.getCharSequence(Notification.EXTRA_TITLE).toString().startsWith("142 mg/dL at "));
+        if (n != null) {
+            assertEquals("Meanwhile v6 is running", n.extras.getCharSequence(Notification.EXTRA_TITLE).toString());
+        }
     }
 
     @Test
@@ -89,7 +97,6 @@ public class BridgeServiceTest {
         storeReading(now, 110);
         controller.get().tick();
         assertNull(nm.getNotification(BridgeService.STALE_ID));
-        assertNotNull(nm.getNotification(BridgeService.STATUS_ID));
     }
 
     @Test
