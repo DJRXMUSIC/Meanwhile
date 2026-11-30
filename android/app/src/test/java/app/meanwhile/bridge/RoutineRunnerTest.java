@@ -159,7 +159,7 @@ public class RoutineRunnerTest {
         long at = -1;
         for (org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm a
                 : shadowOf(app.getSystemService(AlarmManager.class)).getScheduledAlarms()) {
-            final android.content.Intent i = shadowOf(a.getOperation()).getSavedIntent();
+            final android.content.Intent i = shadowOf(a.operation).getSavedIntent();
             if (RoutineRunner.ACTION.equals(i.getAction())) at = a.getTriggerAtMs();
         }
         return at;
