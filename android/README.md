@@ -110,7 +110,7 @@ Low and high glucose alerts, working as xDrip+'s do (the logic is ported from xD
 * An alarm that makes a sound vibrates for 5 seconds first, then plays.
 * Nothing on the alarm can be pressed, nor a volume key used, for its first 2 seconds, so a tap meant for the app underneath doesn't snooze it.
 * The big middle snooze is 30 minutes for a low (choices 15, 20, 30, 45, 60, 90 min) and 90 minutes for a high (30 min to 3 h); a volume key gives the big one.
-* The keep-alive notification Android requires is minimal ("Meanwhile v6 is running", no glucose or server details, no status-bar icon); its channel "Running in the background" can be turned off in the app's notification settings.
+* The keep-alive notification Android requires shows only the latest reading ("142 mg/dL at 10:15"), at minimal importance (no status-bar icon, folded at the bottom of the shade); its channel "Running in the background" can be turned off in the app's notification settings.
 ## The screen
 
 * **Last reading:** big value and trend arrow. Green means the reading is under 6 minutes old, amber under 15, red older. It also shows how long ago the reading was, its exact time to the millisecond, the rate per 5 minutes, and where the time came from.

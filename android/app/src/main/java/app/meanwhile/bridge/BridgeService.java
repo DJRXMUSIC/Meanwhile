@@ -28,10 +28,10 @@ public class BridgeService extends Service {
     static final int STATUS_ID = 1;
     static final int STALE_ID = 2;
     /**
-     * Android requires a notification while the keep-alive service runs. It is kept out of
-     * the way: minimal importance (no status bar icon, folded at the bottom of the shade),
-     * no glucose or server details, never updated. The old "status" channel showed the
-     * glucose and the endpoint and is removed.
+     * Android requires a notification while the keep-alive service runs. It shows the latest
+     * reading and nothing else, at minimal importance (no status bar icon, folded at the
+     * bottom of the shade). The old "status" channel also showed the endpoint and listener
+     * state and is removed.
      */
     static final String CHANNEL_KEEPALIVE = "keepalive";
     static final String OLD_CHANNEL_STATUS = "status";
@@ -41,6 +41,8 @@ public class BridgeService extends Service {
     static final long STALE_REALERT_MS = 30 * 60_000L;
 
     private static volatile boolean running;
+    /** The title last posted, to skip identical reposts. */
+    private static volatile String postedTitle;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable watchdog = new Runnable() {
@@ -67,8 +69,15 @@ public class BridgeService extends Service {
         }
     }
 
-    /** Called after a new reading. The keep-alive notification no longer shows the glucose. */
+    /** Shows a new reading in the notification (no-op if not running or unchanged). */
     static void refresh(Context context) {
+        if (!running) return;
+        final String title = title(Bridge.get(context));
+        if (title.equals(postedTitle)) return;
+        final NotificationManager nm = context.getSystemService(NotificationManager.class);
+        if (nm == null) return;
+        nm.notify(STATUS_ID, buildKeepAlive(context, title));
+        postedTitle = title;
     }
 
     static boolean isRunning() {
@@ -96,6 +105,7 @@ public class BridgeService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        postedTitle = null;
         handler.removeCallbacks(watchdog);
         EventLog.log(this, "SERVICE", "keep-alive service stopped");
         super.onDestroy();
@@ -107,7 +117,9 @@ public class BridgeService extends Service {
     }
 
     private void goForeground() {
-        final Notification n = buildKeepAlive(this);
+        final String title = title(Bridge.get(this));
+        final Notification n = buildKeepAlive(this, title);
+        postedTitle = title;
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(STATUS_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         } else {
@@ -148,6 +160,7 @@ public class BridgeService extends Service {
             nm.cancel(STALE_ID);
             lastStaleAlert = 0;
         }
+        refresh(this);
         Alerts.check(this, "watchdog");
         try {
             RoutineRunner.run(this, now); // Sunday highs off, 9 pm volume (and the alarm for the next)
@@ -177,10 +190,18 @@ public class BridgeService extends Service {
         Alerts.createChannel(context);
     }
 
-    private static Notification buildKeepAlive(Context context) {
+    /** "142 mg/dL at 10:15", or that it is waiting for the first reading. */
+    static String title(Bridge bridge) {
+        final Reading last = bridge.latest();
+        if (last == null) return "Meanwhile v6: waiting for the first reading";
+        return last.mgdl + " mg/dL at " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+                .format(new java.util.Date(last.timestamp));
+    }
+
+    private static Notification buildKeepAlive(Context context, String title) {
         return new Notification.Builder(context, CHANNEL_KEEPALIVE)
                 .setSmallIcon(R.drawable.ic_stat_bridge)
-                .setContentTitle("Meanwhile v6 is running")
+                .setContentTitle(title)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setShowWhen(false)

@@ -56,7 +56,7 @@ public class BridgeServiceTest {
         assertTrue(BridgeService.isRunning());
         final Notification fg = shadowOf(controller.get()).getLastForegroundNotification();
         assertNotNull(fg);
-        assertEquals("Meanwhile v6 is running", fg.extras.getCharSequence(Notification.EXTRA_TITLE).toString());
+        assertEquals("Meanwhile v6: waiting for the first reading", fg.extras.getCharSequence(Notification.EXTRA_TITLE).toString());
         assertNull(fg.extras.getCharSequence(Notification.EXTRA_TEXT));
         assertTrue((fg.flags & Notification.FLAG_ONGOING_EVENT) != 0);
         final android.app.NotificationChannel ch = app.getSystemService(NotificationManager.class)
@@ -70,14 +70,12 @@ public class BridgeServiceTest {
     }
 
     @Test
-    public void aNewReadingLeavesTheNotificationAlone() {
+    public void aNewReadingShowsInTheNotificationAndNothingElse() {
         storeReading(System.currentTimeMillis(), 142);
         BridgeService.refresh(app);
-        controller.get().tick();
         final Notification n = nm.getNotification(BridgeService.STATUS_ID);
-        if (n != null) {
-            assertEquals("Meanwhile v6 is running", n.extras.getCharSequence(Notification.EXTRA_TITLE).toString());
-        }
+        assertTrue(n.extras.getCharSequence(Notification.EXTRA_TITLE).toString().startsWith("142 mg/dL at "));
+        assertNull(n.extras.getCharSequence(Notification.EXTRA_TEXT));
     }
 
     @Test
