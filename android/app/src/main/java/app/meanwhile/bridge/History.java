@@ -8,13 +8,14 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * The History tab: a short line for each thing the app did by itself that the user asked to
- * see (the standing routines), newest last. Never a notification. Kept on the phone, the
- * newest {@link #MAX} lines.
+ * The History tab (automated change history): one short line for each change the app made
+ * by itself, oldest first. Never a notification. Kept on the phone for {@link #KEEP_MS}.
  */
 final class History {
 
     static final int MAX = 300;
+    /** Lines older than this are dropped. */
+    static final long KEEP_MS = 8 * 24 * 60 * 60_000L;
     private static final String PREFS = "history";
     private static final String KEY = "entries";
 
@@ -30,7 +31,7 @@ final class History {
     }
 
     static synchronized void add(Context c, long at, String text) {
-        final JSONArray old = entries(c);
+        final JSONArray old = entries(c, at);
         final JSONArray next = new JSONArray();
         for (int i = Math.max(0, old.length() - (MAX - 1)); i < old.length(); i++) next.put(old.opt(i));
         try {
@@ -42,13 +43,24 @@ final class History {
         EventLog.log(c, "HISTORY", text);
     }
 
-    /** [{"t": ms, "text": "..."}, ...], oldest first. */
+    /** [{"t": ms, "text": "..."}, ...], oldest first, the last {@link #KEEP_MS}. */
     static synchronized JSONArray entries(Context c) {
+        return entries(c, System.currentTimeMillis());
+    }
+
+    static synchronized JSONArray entries(Context c, long now) {
+        final JSONArray all;
         try {
-            return new JSONArray(prefs(c).getString(KEY, "[]"));
+            all = new JSONArray(prefs(c).getString(KEY, "[]"));
         } catch (JSONException e) {
             return new JSONArray();
         }
+        final JSONArray kept = new JSONArray();
+        for (int i = 0; i < all.length(); i++) {
+            final JSONObject e = all.optJSONObject(i);
+            if (e != null && now - e.optLong("t") <= KEEP_MS) kept.put(e);
+        }
+        return kept;
     }
 
     static synchronized void clearForTests(Context c) {

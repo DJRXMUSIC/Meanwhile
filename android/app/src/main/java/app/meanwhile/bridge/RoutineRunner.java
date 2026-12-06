@@ -80,43 +80,35 @@ final class RoutineRunner {
     static void highsOff(Context c, long until) {
         final AlertConfig cfg = Alerts.config(c);
         final AlertSettings s = cfg.settings;
-        if (s.highDisabledUntil >= until) {
-            History.add(c, "Sunday 8:30 am: high alerts were already off past 9:40 am, left as they were");
-            return;
-        }
+        if (s.highDisabledUntil >= until) return; // already off for longer: no change
         Alerts.update(c, cfg.withSettings(s.withDisabledUntil(s.allDisabledUntil, s.lowDisabledUntil, until)),
                 "high alerts off until 9:40 am (Sunday routine)");
-        History.add(c, "Sunday 8:30 am: high alerts turned off until 9:40 am");
+        History.add(c, "High alerts off until 9:40 am");
     }
 
     static void highsBackOn(Context c, long setUntil) {
         // if they were changed by hand since, that stands, and there is nothing to say
         if (Alerts.config(c).settings.highDisabledUntil != setUntil) return;
-        History.add(c, "Sunday 9:40 am: high alerts back on");
+        History.add(c, "High alerts back on");
         Alerts.checkNow(c, "Sunday routine over");
     }
 
     static void resetVolume(Context c) {
         final AlertConfig cfg = Alerts.config(c);
         final List<AlertRule> rules = new ArrayList<>();
-        final StringBuilder was = new StringBuilder();
-        if (!Routines.VOLUME_PROFILE.equals(cfg.settings.profile)) was.append(cfg.settings.profile).append(" profile");
+        boolean changed = !Routines.VOLUME_PROFILE.equals(cfg.settings.profile);
         for (AlertRule r : cfg.rules) {
             if (r.volumePercent != Routines.VOLUME_PERCENT) {
-                if (was.length() > 0) was.append(", ");
-                was.append(Alerts.title(r)).append(' ').append(r.volumePercent).append('%');
+                changed = true;
                 rules.add(r.withVolume(Routines.VOLUME_PERCENT));
             } else {
                 rules.add(r);
             }
         }
-        if (was.length() == 0) {
-            History.add(c, "9 pm: alarm volume already High at " + Routines.VOLUME_PERCENT + "%, nothing changed");
-            return;
-        }
+        if (!changed) return; // already right: no change
         Alerts.update(c, cfg.withRules(rules).withSettings(cfg.settings.withProfile(Routines.VOLUME_PROFILE)),
                 "alarm volume reset to High, " + Routines.VOLUME_PERCENT + "% (9 pm routine)");
-        History.add(c, "9 pm: alarm volume reset to High, " + Routines.VOLUME_PERCENT + "% (was " + was + ")");
+        History.add(c, "Alarm volume set to High, " + Routines.VOLUME_PERCENT + "%");
     }
 
     /** An exact alarm for the next routine: the next Sunday 8:30, 9:40 if it is on, or 9 pm. */

@@ -103,7 +103,7 @@ Low and high glucose alerts, working as xDrip+'s do (the logic is ported from xD
 
 * **Sundays, 8:30–9:40 am Eastern:** high alerts are turned off until 9:40 (as if "turn off high alerts until 9:40" had been pressed), so they come back by themselves. If they were already off for longer, that is left alone.
 * **Every night at 9 pm Eastern:** the alarm volume goes back to the High profile with every low and high alert at 80%, if it isn't already (up to an hour late if the phone missed 9 pm).
-* Each run is one line on the **History** tab (never a notification). An exact alarm wakes the phone for each, and the once-a-minute keep-alive check runs them too.
+* The **History** tab ("Automated change history") lists each change these make, one short line each, for 8 days; a run that changes nothing isn't listed. Never a notification. An exact alarm wakes the phone for each routine, and the once-a-minute keep-alive check runs them too.
 
 ## Alarm screen
 

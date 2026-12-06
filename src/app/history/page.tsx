@@ -3,9 +3,7 @@
 import { useEffect, useState } from "react";
 import { everBridge } from "@/lib/native";
 
-// What the app did by itself, newest first: one short line each for the standing routines
-// (Sunday morning high alerts off, the 9 pm alarm volume). Nothing here notifies; it's only
-// a record to look at.
+// Automated change history: what the app changed by itself, newest first, the last 8 days.
 
 type Entry = { t: number; text: string };
 
@@ -44,15 +42,9 @@ export default function HistoryPage() {
 
   return (
     <main className="px-3 pb-10 space-y-3">
-      <section className="rounded-2xl bg-surface p-4 ring-1 ring-white/5">
-        <h1 className="text-base font-semibold">Background history</h1>
-        <p className="text-[13px] text-muted mt-1">
-          What the app did by itself. Sundays 8:30–9:40 am: high alerts off. Every night at 9 pm: alarm volume
-          back to High at 80%.
-        </p>
-      </section>
+      <h1 className="px-1 pt-1 text-base font-semibold">Automated change history</h1>
       {entries.length === 0 ? (
-        <p className="px-1 text-sm text-muted">Nothing yet. The first entry appears at 9 pm or on Sunday at 8:30 am.</p>
+        <p className="px-1 text-sm text-muted">No changes.</p>
       ) : (
         <ul className="rounded-2xl bg-surface ring-1 ring-white/5 divide-y divide-white/5">
           {entries.map((e, i) => (

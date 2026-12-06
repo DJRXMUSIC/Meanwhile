@@ -80,7 +80,7 @@ public class RoutineRunnerTest {
         run(et(2026, 11, 29, 8, 30));
         assertEquals(et(2026, 11, 29, 9, 40), Alerts.config(app).settings.highDisabledUntil);
         assertEquals(0, Alerts.config(app).settings.lowDisabledUntil);
-        assertTrue(historyText(), historyText().contains("Sunday 8:30 am: high alerts turned off until 9:40 am"));
+        assertTrue(historyText(), historyText().equals("High alerts off until 9:40 am\n"));
 
         // every minute after that: nothing more
         run(et(2026, 11, 29, 8, 31));
@@ -90,7 +90,7 @@ public class RoutineRunnerTest {
         // 9:40: back on, said once
         run(et(2026, 11, 29, 9, 40));
         run(et(2026, 11, 29, 9, 41));
-        assertTrue(historyText(), historyText().contains("Sunday 9:40 am: high alerts back on"));
+        assertTrue(historyText(), historyText().endsWith("High alerts back on\n"));
         assertEquals(2, History.entries(app).length());
     }
 
@@ -102,10 +102,9 @@ public class RoutineRunnerTest {
         Alerts.update(app, cfg.withSettings(cfg.settings.withDisabledUntil(0, 0, noon)), "test");
         run(et(2026, 11, 29, 8, 30));
         assertEquals(noon, Alerts.config(app).settings.highDisabledUntil);
-        assertTrue(historyText(), historyText().contains("already off past 9:40 am"));
-        // and at 9:40 there's no "back on": they aren't
+        // nothing changed, so nothing in the history; and at 9:40 no "back on": they aren't
         run(et(2026, 11, 29, 9, 40));
-        assertEquals(1, History.entries(app).length());
+        assertEquals(historyText(), 0, History.entries(app).length());
     }
 
     @Test
@@ -121,17 +120,24 @@ public class RoutineRunnerTest {
         // the rest of each alert as it was
         assertEquals(90, cfg.rule("low-90").threshold, 1e-9);
         assertTrue(cfg.rule("high-180").above);
-        assertTrue(historyText(), historyText().contains(
-                "9 pm: alarm volume reset to High, 80% (was ascending profile, LOW WARNING 50%, Elevated 60%)"));
+        assertEquals("Alarm volume set to High, 80%\n", historyText());
 
         // once a night
         run(et(2026, 11, 29, 21, 30));
         assertEquals(1, History.entries(app).length());
 
-        // the next night, already right: said, nothing changed
+        // the next night, already right: no change, nothing in the history
         run(et(2026, 11, 30, 21, 1));
-        assertTrue(historyText(), historyText().contains("9 pm: alarm volume already High at 80%, nothing changed"));
-        assertEquals(2, History.entries(app).length());
+        assertEquals(1, History.entries(app).length());
+    }
+
+    @Test
+    public void historyKeepsEightDays() {
+        final long now = System.currentTimeMillis();
+        History.add(app, now - 9 * 24 * 3600_000L, "nine days ago");
+        History.add(app, now - 7 * 24 * 3600_000L, "seven days ago");
+        History.add(app, now, "now");
+        assertEquals("seven days ago\nnow\n", historyText());
     }
 
     @Test

@@ -7,15 +7,40 @@ import { EditDoseSheet } from "./EditDoseSheet";
 
 const QUICK_UNITS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
-// How long an action toast stays on screen. Long enough to notice a
-// mis-tap and undo it, short enough not to hang around.
+// How long a plain message stays on screen.
 const TOAST_MS = 6000;
+// How long a just-logged dose can be undone or edited from its message. It is kept
+// (in localStorage) across leaving the app and coming back, for this long after logging.
+const UNDO_MS = 30_000;
+const UNDO_KEY = "meanwhile.undo";
 // Two taps of the same value inside this window are almost certainly one
 // intended dose registered twice.
 const DUPLICATE_MS = 2000;
 
 type ToastAction = { label: string; run: () => Promise<void> };
-type Toast = { id: number; text: string; tone: "good" | "warn"; actions: ToastAction[] };
+type Toast = { id: number; text: string; tone: "good" | "warn"; actions: ToastAction[]; until: number };
+// A just-logged dose's message, as saved so it survives the app being left and reopened.
+type SavedUndo = { text: string; tone: "good" | "warn"; dose: InsulinDose; undoLabel: string; until: number };
+
+function readSavedUndo(): SavedUndo | null {
+  try {
+    const raw = localStorage.getItem(UNDO_KEY);
+    if (!raw) return null;
+    const u = JSON.parse(raw) as SavedUndo;
+    return u && u.until > Date.now() && u.dose?.id != null ? u : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveUndo(u: SavedUndo | null) {
+  try {
+    if (u) localStorage.setItem(UNDO_KEY, JSON.stringify(u));
+    else localStorage.removeItem(UNDO_KEY);
+  } catch {
+    // private mode or storage blocked: the message still shows while the app stays open
+  }
+}
 
 export function LearnPanel() {
   const [busy, setBusy] = useState<string | null>(null);
@@ -31,36 +56,68 @@ export function LearnPanel() {
   const lastQuickRef = useRef<{ units: number; at: number } | null>(null);
 
   const show = useCallback(
-    (text: string, actions: ToastAction[] = [], tone: "good" | "warn" = "good") => {
+    (text: string, actions: ToastAction[] = [], tone: "good" | "warn" = "good", until = Date.now() + TOAST_MS) => {
       const id = ++toastSeq.current;
-      setToast({ id, text, tone, actions });
+      setToast({ id, text, tone, actions, until });
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => {
         setToast((t) => (t && t.id === id ? null : t));
-      }, TOAST_MS);
+      }, Math.max(0, until - Date.now()));
     },
     []
   );
 
+  // A just-logged dose: its message with Edit and Undo, for UNDO_MS, kept across leaving
+  // the app. Either button (or the time running out) ends it.
+  const showLogged = useCallback(
+    (u: SavedUndo) => {
+      saveUndo(u);
+      show(
+        u.text,
+        [
+          {
+            label: "Edit",
+            run: async () => {
+              saveUndo(null);
+              setToast(null);
+              setEditing(u.dose);
+            },
+          },
+          {
+            label: u.undoLabel,
+            run: async () => {
+              saveUndo(null);
+              if (u.dose.id != null) await deleteInsulin(u.dose.id);
+              lastQuickRef.current = null;
+              show(`Removed ${u.dose.units}U`);
+            },
+          },
+        ],
+        u.tone,
+        u.until
+      );
+    },
+    [show]
+  );
+
   useEffect(() => {
+    // back in the app (or the page reloaded): the last dose's Undo, if its 30 s aren't up
+    const restore = () => {
+      if (document.visibilityState === "hidden") return;
+      const u = readSavedUndo();
+      if (u) {
+        showLogged(u);
+      } else {
+        setToast((t) => (t && t.until <= Date.now() ? null : t));
+      }
+    };
+    restore();
+    document.addEventListener("visibilitychange", restore);
     return () => {
+      document.removeEventListener("visibilitychange", restore);
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, []);
-
-  // Correcting the amount is the other thing you want in the seconds after
-  // a mis-tap, so the toast carries it next to Undo: same window, same
-  // place, one tap into the row that was just written.
-  const editAction = useCallback(
-    (dose: InsulinDose): ToastAction => ({
-      label: "Edit",
-      run: async () => {
-        setToast(null);
-        setEditing(dose);
-      },
-    }),
-    []
-  );
+  }, [showLogged]);
 
   const quickLog = async (units: number) => {
     const key = `u${units}`;
@@ -82,21 +139,13 @@ export function LearnPanel() {
       const duplicate = !!prev && prev.units === units && now - prev.at < DUPLICATE_MS;
       lastQuickRef.current = { units, at: now };
 
-      show(
-        duplicate ? `Logged ${units}U twice` : `Logged ${units}U`,
-        [
-          editAction({ ...row, id }),
-          {
-            label: duplicate ? "Undo one" : "Undo",
-            run: async () => {
-              await deleteInsulin(id);
-              lastQuickRef.current = null;
-              show(`Removed ${units}U`);
-            },
-          },
-        ],
-        duplicate ? "warn" : "good"
-      );
+      showLogged({
+        text: duplicate ? `Logged ${units}U twice` : `Logged ${units}U`,
+        tone: duplicate ? "warn" : "good",
+        dose: { ...row, id },
+        undoLabel: duplicate ? "Undo one" : "Undo",
+        until: now + UNDO_MS,
+      });
     } finally {
       setBusy(null);
     }
@@ -161,16 +210,7 @@ export function LearnPanel() {
         <CustomDoseSheet
           onClose={() => setOpenDose(false)}
           onLogged={(msg, dose) =>
-            show(msg, [
-              editAction(dose),
-              {
-                label: "Undo",
-                run: async () => {
-                  if (dose.id != null) await deleteInsulin(dose.id);
-                  show(`Removed ${dose.units}U`);
-                },
-              },
-            ])
+            showLogged({ text: msg, tone: "good", dose, undoLabel: "Undo", until: Date.now() + UNDO_MS })
           }
         />
       )}
@@ -184,10 +224,18 @@ export function LearnPanel() {
 // ---- Shared sheet chrome ------------------------------------------------
 
 function Sheet({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
+  // Closes only for a press that starts and ends on the dark backdrop. When the keyboard
+  // closes mid-tap the sheet slides down, and the end of a tap on one of its buttons
+  // could otherwise land on the backdrop and close it.
+  const downOnBackdrop = useRef(false);
   return (
     <div
       className="fixed inset-0 z-30 bg-black/60 backdrop-blur-sm grid items-end"
-      onClick={onClose}
+      onPointerDown={(e) => { downOnBackdrop.current = e.target === e.currentTarget; }}
+      onClick={(e) => {
+        if (downOnBackdrop.current && e.target === e.currentTarget) onClose();
+        downOnBackdrop.current = false;
+      }}
     >
       <div
         className="rounded-t-3xl bg-surface ring-1 ring-white/10 mx-auto w-full max-w-xl max-h-[88svh] overflow-y-auto overflow-x-hidden"
@@ -239,6 +287,8 @@ function WhenPicker({ when }: { when: ReturnType<typeof useWhen> }) {
       </div>
 
       <button
+        onMouseDown={keepFocus}
+        onPointerDown={keepFocus}
         onClick={() => setOffsetMin(offsetMin == null ? 0 : null)}
         className={`mt-2 w-full rounded-xl px-3 py-2 text-sm font-medium transition ${
           offsetMin == null
@@ -360,9 +410,18 @@ function CustomDoseSheet({
 
 // ---- Bits ---------------------------------------------------------------
 
+// A press on a time choice leaves the focus (and the keyboard) where it is: taking it away
+// closed the keyboard and jolted the sheet while the dose was being typed.
+function keepFocus(e: React.MouseEvent | React.PointerEvent) {
+  e.preventDefault();
+}
+
 function TimeBtn({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
   return (
     <button
+      type="button"
+      onMouseDown={keepFocus}
+      onPointerDown={keepFocus}
       onClick={onClick}
       className={`h-11 rounded-xl text-sm font-semibold transition ${
         active
