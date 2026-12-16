@@ -135,15 +135,20 @@ export function medianBgWindow(bg: BgReading[], windowMs: number): number | null
   return vals.length ? median(vals) : null;
 }
 
-// Average per-bolus dose (mean of bolus units, not "per day").
-export function avgBolusWindow(insulin: InsulinDose[], windowMs: number): number | null {
-  const cutoff = Date.now() - windowMs;
-  const vals = insulin
-    .filter((d) => d.ts >= cutoff)
-    .filter(isRapidActing)
-    .map((d) => d.units);
-  if (!vals.length) return null;
-  return vals.reduce((a, b) => a + b, 0) / vals.length;
+// Glucose variability: coefficient of variation (SD / mean) over a sliding
+// window. Under 36% is the usual mark of stable glucose.
+export function cvWindow(
+  bg: BgReading[],
+  windowMs: number,
+  now = Date.now()
+): { cv: number; mean: number; sd: number; n: number } | null {
+  const cutoff = now - windowMs;
+  const vals = bg.filter((r) => r.ts >= cutoff).map((r) => r.mgdl);
+  if (vals.length < 2) return null;
+  const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+  if (mean <= 0) return null;
+  const sd = Math.sqrt(vals.reduce((a, v) => a + (v - mean) ** 2, 0) / vals.length);
+  return { cv: sd / mean, mean, sd, n: vals.length };
 }
 
 // Average total daily bolus over the last N days. Sums rapid-acting units

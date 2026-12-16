@@ -160,7 +160,14 @@ export default function HomePage() {
         overlay24={overlay24}
         overlay48={overlay48}
       />
-      <StatsPanel bgList={bgList} estimates={estimates} insulinList={insulinList} now={now} />
+      <StatsPanel
+        bgList={bgList}
+        estimates={estimates}
+        insulinList={insulinList}
+        now={now}
+        tirLow={profile?.tir_low ?? 70}
+        tirHigh={profile?.tir_high ?? 160}
+      />
       <DoseList doses={insulinList} />
 
       {mode === "decide" && error && (
